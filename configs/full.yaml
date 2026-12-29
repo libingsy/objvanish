@@ -1,0 +1,79 @@
+# configs/full.yaml
+# Full pipeline: MV-Adapter + LGM generator and the six OpenPCDet LiDAR
+# detectors (paper Sec 5.2). Fill in the paths, then run with --use_real_models.
+#
+#   conda activate lgm   # torch + LGM + MV-Adapter + diffusers
+#   python scripts/run_attack.py --config configs/full.yaml --use_real_models
+#
+# The CPU demo (configs/default.yaml) needs none of this.
+
+experiment:
+  name: objvanish_full
+  seed: 42
+  device: cuda
+  output_dir: ./outputs
+
+optimization:
+  max_iterations: 300   # paper: 300 Adam steps
+  lr: 0.0001            # paper: 1e-4
+  eta: 0.1
+  conf_threshold: 0.5
+  tau_start: 2.0
+  tau_end: 0.3
+  eval_every: 10
+  viewpoints: [0, 90, 180, 270]
+  intensity: 0.3
+  sample_gumbel: true
+  loss_reduce: mean
+
+scene:
+  n_beams: 64
+  sensor_height: 1.73
+  distances: [8.0, 16.0, 24.0]
+  azimuths: [0.0, 45.0, 90.0]
+
+vop:
+  base: "a full-body shot of a person standing"
+
+generator:
+  variant: sdxl
+  azimuth_deg: [0, 45, 90, 180, 270, 315]
+  steps_t2mv: 50
+  steps_i2mv: 50
+  guidance_t2mv: 7.0
+  guidance_i2mv: 3.0
+  style: "photorealistic, natural daylight, plain clothing"
+  negative_prompt: "watermark, ugly, deformed, noisy, blurry, low contrast"
+  target_height: 1.7
+  sequential_load: true
+  fallback_to_analytic: false
+
+detectors:
+  class_names: ["Car", "Pedestrian", "Cyclist"]
+  point_features: 4
+  score_thresh: 0.1
+  models:
+    PointRCNN:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/pointrcnn.yaml
+      ckpt: pretrained/openpcdet/pointrcnn.pth
+    IA-SSD:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/IA-SSD.yaml
+      ckpt: pretrained/openpcdet/ia_ssd.pth
+    SAFDNet:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/safdnet.yaml
+      ckpt: pretrained/openpcdet/safdnet.pth
+    VoxelNeXt:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/voxelnext.yaml
+      ckpt: pretrained/openpcdet/voxelnext.pth
+    HEDNet:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/hednet.yaml
+      ckpt: pretrained/openpcdet/hednet.pth
+    PDV:
+      cfg_file: third_party/OpenPCDet/tools/cfgs/kitti_models/pdv.yaml
+      ckpt: pretrained/openpcdet/pdv.pth
+
+paths:
+  lgm_weights: pretrained/LGM/model_fp16_fixrot.safetensors
+  lgm_repo: third_party/LGM
+  mvadapter_repo: third_party/MV-Adapter
+  mv_adapter_weights: huanngzh/mv-adapter

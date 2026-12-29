@@ -1,0 +1,64 @@
+# configs/default.yaml
+# CPU demo. Without --use_real_models the generator is the AnalyticGenerator and
+# the detector is the differentiable SurrogateLidarDetector, so the whole
+# OBJVanish loop (VOP space, Gumbel-Softmax, LiDAR insertion, DSR/ASR) runs on a
+# laptop CPU in seconds.
+
+experiment:
+  name: objvanish_cpu
+  seed: 42
+  device: cpu
+  output_dir: ./outputs
+
+# Gumbel-Softmax prompt optimisation (Algorithm, Sec 4.1)
+optimization:
+  max_iterations: 120
+  lr: 0.05            # surrogate objective; paper uses 1e-4 on the real latent/logits
+  eta: 0.1            # L_adv clamp margin
+  conf_threshold: 0.5 # theta: a view evades when matched confidence < theta
+  tau_start: 2.0
+  tau_end: 0.3
+  eval_every: 5
+  viewpoints: [0, 90, 180, 270]
+  intensity: 0.3
+  sample_gumbel: true
+  loss_reduce: mean
+
+# Scene: synthetic Velodyne ground sweeps (KITTI config), object placed ahead
+scene:
+  n_beams: 64
+  sensor_height: 1.73
+  distances: [8.0, 16.0]
+  azimuths: [0.0]
+
+# VOP space (pools default to prompts/vop.py: 7 verbs x 13 objects x 7 poses)
+vop:
+  base: "a full-body shot of a person standing"
+
+# Generator (only used with --use_real_models)
+generator:
+  variant: sdxl
+  azimuth_deg: [0, 45, 90, 180, 270, 315]
+  steps_t2mv: 50
+  steps_i2mv: 50
+  guidance_t2mv: 7.0
+  guidance_i2mv: 3.0
+  style: null
+  negative_prompt: "watermark, ugly, deformed, noisy, blurry, low contrast"
+  target_height: 1.7
+  sequential_load: true
+  fallback_to_analytic: false
+
+# Real OpenPCDet detectors (only used with --use_real_models). Fill in per model:
+#   name: {cfg_file: .../pointrcnn.yaml, ckpt: .../pointrcnn.pth}
+detectors:
+  class_names: ["Car", "Pedestrian", "Cyclist"]
+  point_features: 4
+  score_thresh: 0.1
+  models: {}
+
+paths:
+  lgm_weights: ""
+  lgm_repo: ""
+  mvadapter_repo: ""
+  mv_adapter_weights: ""
