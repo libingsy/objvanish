@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Run outputs, weights, data
+outputs/
+pretrained/
+data/
+third_party/
+*.pt
+*.npy
+*.pth
+*.safetensors
+
+# The paper (under review, do not distribute) and the reference clone
+# are kept local only, never committed to this public repo.
+paper/
+reference/
+
+# Editor
+.vscode/
+.idea/
