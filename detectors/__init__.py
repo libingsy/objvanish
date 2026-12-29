@@ -8,7 +8,7 @@ interface so the evaluator and the attack loop do not care which is active.
 
 from typing import Dict, List
 
-from detectors.loss import adv_loss, adv_loss_from_confidence, matched_confidence
+from detectors.loss import adv_loss, adv_loss_from_confidence, matched_confidence, max_box_iou
 from detectors.openpcdet import OpenPCDetDetector, OpenPCDetUnavailable
 from detectors.surrogate import DeterministicTextEncoder, SurrogateLidarDetector
 
@@ -20,6 +20,7 @@ __all__ = [
     "adv_loss",
     "adv_loss_from_confidence",
     "matched_confidence",
+    "max_box_iou",
     "build_detectors",
 ]
 

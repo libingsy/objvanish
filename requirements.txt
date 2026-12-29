@@ -1,12 +1,12 @@
 # OBJVanish core dependencies (the CPU demo needs only these):
 numpy
 pyyaml
+pillow
 torch            # any recent 2.x; the CPU demo needs no GPU
 
 # Full pipeline (--use_real_models) additionally needs:
 #  * the generator stack (MV-Adapter + LGM):
 # scipy
-# pillow
 # diffusers
 # transformers
 # accelerate

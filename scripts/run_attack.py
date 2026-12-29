@@ -76,7 +76,7 @@ def main():
         max_iterations=int(args.max_iters or opt.get("max_iterations", 300)),
         lr=float(opt.get("lr", 1e-4)),
         eta=float(opt.get("eta", 0.1)),
-        conf_threshold=float(opt.get("conf_threshold", 0.5)),
+        score_thresh=float(cfg.get("detectors", {}).get("score_thresh", 0.1)),
         tau_start=float(opt.get("tau_start", 2.0)),
         tau_end=float(opt.get("tau_end", 0.3)),
         eval_every=int(opt.get("eval_every", 10)),

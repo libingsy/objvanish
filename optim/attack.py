@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Sequence
 import numpy as np
 import torch
 
-from detectors.loss import adv_loss_from_confidence
+from detectors.loss import adv_loss_from_confidence, max_box_iou
 from eval.metrics import Metrics, summarize_history
 from optim.gumbel import VOPLogits, anneal_tau
 from prompts.vop import Triplet, VOPSpace
@@ -34,7 +34,7 @@ class AttackConfig:
     max_iterations: int = 300
     lr: float = 1e-4
     eta: float = 0.1
-    conf_threshold: float = 0.5
+    score_thresh: float = 0.1  # boxes scoring below this are not output
     tau_start: float = 2.0
     tau_end: float = 0.3
     eval_every: int = 10
@@ -69,22 +69,22 @@ class OBJVanishAttack:
         self.device = device
 
     # -- benign baseline: a plain standing pedestrian, no auxiliary object ---
-    def evaluate_benign(self, viewpoints: Sequence[int], intensity: float, conf_threshold: float) -> Dict:
+    def evaluate_benign(self, viewpoints: Sequence[int], intensity: float, score_thresh: float) -> Dict:
         prompt = self.space.base + " ."
         obj = self.generator.generate(prompt, triplet=None, occlusion=0.0)
-        return self._score_object(obj["gaussians"], None, prompt, viewpoints, intensity, conf_threshold)
+        return self._score_object(obj["gaussians"], None, prompt, viewpoints, intensity, score_thresh)
 
     # -- realise + score the current hard selection -------------------------
     def evaluate_triplet(self, triplet: Triplet, viewpoints: Sequence[int], intensity: float,
-                         conf_threshold: float) -> Dict:
+                         score_thresh: float) -> Dict:
         io = self.space.objects.index(triplet.obj)
         occlusion = self.space.object_weights()[io]
         prompt = self.space.prompt(triplet)
         obj = self.generator.generate(prompt, triplet, occlusion)
         return self._score_object(obj["gaussians"], triplet, prompt, viewpoints, intensity,
-                                  conf_threshold, backend=obj.get("backend"))
+                                  score_thresh, backend=obj.get("backend"))
 
-    def _score_object(self, gaussians, triplet, prompt, viewpoints, intensity, conf_threshold,
+    def _score_object(self, gaussians, triplet, prompt, viewpoints, intensity, score_thresh,
                       backend=None) -> Dict:
         scores = {det.name: {} for det in self.detectors}
         for scene in self.scenes:
@@ -95,11 +95,12 @@ class OBJVanishAttack:
                 points = np.asarray(cloud, dtype=np.float32)[:, :4]
                 for det in self.detectors:
                     key = f"{scene.name}|{yaw}|{det.name}"
-                    conf, _ = det.score_cloud(points, scene.target_box, triplet=triplet,
+                    conf, dets = det.score_cloud(points, scene.target_box, triplet=triplet,
                                               view_key=key, n_object=n_obj)
-                    scores[det.name][(scene.name, yaw)] = conf
+                    scores[det.name][(scene.name, yaw)] = (
+                        conf, max_box_iou(dets, scene.target_box, score_thresh))
         rows = Metrics.rows_from_scores(scores)
-        metrics = Metrics(conf_threshold).view_rows(rows)
+        metrics = Metrics().view_rows(rows)
         return {"prompt": prompt, "triplet": triplet, "metrics": metrics, "backend": backend}
 
     # -- main loop ----------------------------------------------------------
@@ -107,14 +108,13 @@ class OBJVanishAttack:
         torch.manual_seed(cfg.seed)
         logits = VOPLogits(*self.space.sizes).to(self.device)
         opt = torch.optim.Adam(logits.parameters(), lr=cfg.lr)
-        metric = Metrics(cfg.conf_threshold)
 
         history: List[Dict] = []
         best = {"loss": float("inf"), "triplet": None, "prompt": "", "metrics": {}}
         stopped_early = False
         t0 = time.time()
 
-        benign = self.evaluate_benign(cfg.viewpoints, cfg.intensity, cfg.conf_threshold)
+        benign = self.evaluate_benign(cfg.viewpoints, cfg.intensity, cfg.score_thresh)
         bm0 = benign["metrics"]
         print(f"[benign] a plain standing pedestrian: DSR(mean)={bm0.get('dsr_mean', 0):.2f} "
               f"mean_conf={bm0.get('mean_conf', 0):.2f}  (should be detected)", flush=True)
@@ -135,7 +135,7 @@ class OBJVanishAttack:
 
             iv, io, ip = logits.hard_indices()
             triplet = self.space.triplet(iv, io, ip)
-            rec = self.evaluate_triplet(triplet, cfg.viewpoints, cfg.intensity, cfg.conf_threshold)
+            rec = self.evaluate_triplet(triplet, cfg.viewpoints, cfg.intensity, cfg.score_thresh)
             m = rec["metrics"]
             entry = {
                 "iter": step,

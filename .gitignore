@@ -13,8 +13,7 @@ third_party/
 *.pth
 *.safetensors
 
-# The paper (under review, do not distribute) and the reference clone
-# are kept local only, never committed to this public repo.
+# Local-only reference material
 paper/
 reference/
 

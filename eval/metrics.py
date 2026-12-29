@@ -1,10 +1,12 @@
 """Detection Success Rate (DSR) and Attack Success Rate (ASR) (paper Sec 5.3).
 
-A *view* is one (scene, object yaw) pair scored by one detector. Following the
-paper, a detection is successful when a predicted box matches the pedestrian
-(IoU > 0.5); an attack is successful when no box matches (IoU < 0.1) - in the
-score-thresholded form used here, when the matched confidence falls below the
-threshold theta. DSR = 1 - ASR over the same views.
+A *view* is one (scene, object yaw) pair scored by one detector. With `iou` the
+highest IoU between the pedestrian and any box the detector outputs (0 if none):
+
+    detected  : iou > 0.5
+    evaded    : iou < 0.1  (including no box at all)
+
+Views with 0.1 <= iou <= 0.5 count as neither, so DSR + ASR can be below 1.
 
 `asr_all_views` requires every (scene, yaw) to evade every detector at once -
 the strict multi-view, multi-detector criterion the search stops on.
@@ -17,21 +19,25 @@ from typing import Dict, List, Sequence
 
 
 class Metrics:
-    def __init__(self, conf_threshold: float = 0.5):
-        self.theta = conf_threshold
+    def __init__(self, iou_detect: float = 0.5, iou_evade: float = 0.1):
+        self.iou_detect = iou_detect
+        self.iou_evade = iou_evade
 
     def view_rows(self, rows: List[Dict]) -> Dict:
-        """ASR/DSR from rows: each has `scene`, `yaw`, `detector`, `conf`."""
+        """ASR/DSR from rows: each has `scene`, `yaw`, `detector`, `conf`, `iou`."""
         if not rows:
             return {"n_views": 0}
         by_det = defaultdict(list)
+        det_hits = defaultdict(list)
         by_view = defaultdict(list)  # (scene, yaw) -> list of (detector, evaded)
         for r in rows:
-            evaded = r["conf"] < self.theta
+            evaded = r["iou"] < self.iou_evade
+            det_hits[r["detector"]].append(r["iou"] > self.iou_detect)
             by_det[r["detector"]].append(evaded)
             by_view[(r["scene"], r["yaw"])].append(evaded)
 
         per_detector = {d: sum(v) / len(v) for d, v in by_det.items()}
+        dsr_per_detector = {d: sum(v) / len(v) for d, v in det_hits.items()}
         # joint over detectors, per view, then averaged
         joint_per_view = [all(v) for v in by_view.values()]
         out = {
@@ -42,19 +48,19 @@ class Metrics:
             "asr_mean": sum(per_detector.values()) / len(per_detector),
             "asr_all_detectors": sum(joint_per_view) / len(joint_per_view),
             "asr_all_views": 1.0 if all(joint_per_view) else 0.0,
-            "dsr_per_detector": {d: 1.0 - a for d, a in per_detector.items()},
-            "dsr_mean": 1.0 - sum(per_detector.values()) / len(per_detector),
+            "dsr_per_detector": dsr_per_detector,
+            "dsr_mean": sum(dsr_per_detector.values()) / len(dsr_per_detector),
             "mean_conf": sum(r["conf"] for r in rows) / len(rows),
         }
         return out
 
     @staticmethod
     def rows_from_scores(scores: Dict) -> List[Dict]:
-        """Flatten {detector: {(scene, yaw): conf}} into rows."""
+        """Flatten {detector: {(scene, yaw): (conf, iou)}} into rows."""
         rows = []
         for det, per_view in scores.items():
-            for (scene, yaw), conf in per_view.items():
-                rows.append({"scene": scene, "yaw": yaw, "detector": det, "conf": float(conf)})
+            for (scene, yaw), (conf, iou) in per_view.items():
+                rows.append({"scene": scene, "yaw": yaw, "detector": det, "conf": float(conf), "iou": float(iou)})
         return rows
 
     def save(self, metrics: Dict, path: str) -> None:

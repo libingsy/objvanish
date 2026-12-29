@@ -51,6 +51,21 @@ def matched_confidence(
     return best, best_box
 
 
+def max_box_iou(
+    detections: List[Tuple[Sequence[float], float]],
+    target_box: Optional[Sequence[float]],
+    score_thresh: float = 0.1,
+) -> float:
+    """Highest IoU with `target_box` over the boxes the detector outputs.
+
+    Boxes scoring below `score_thresh` are not output; 0.0 means no box is left.
+    """
+    if target_box is None:
+        return 0.0
+    return max((box_iou_3d_bev(box, target_box) for box, conf in detections
+                if conf >= score_thresh), default=0.0)
+
+
 def adv_loss_from_confidence(confidence: torch.Tensor, eta: float = 0.1) -> torch.Tensor:
     """L_adv for a single view: max(confidence, eta), differentiable in `confidence`."""
     eta_t = torch.as_tensor(eta, dtype=confidence.dtype, device=confidence.device)

@@ -47,7 +47,7 @@ analytic generator and a differentiable surrogate detector, so the pipeline can
 be exercised without CARLA, KITTI or any detector weights — no GPU required.
 
 ```bash
-conda activate lgm          # any env with torch, numpy, pyyaml
+pip install -r requirements.txt
 python scripts/run_attack.py --config configs/default.yaml
 python -m unittest discover -s tests
 ```

@@ -15,7 +15,6 @@ optimization:
   max_iterations: 120
   lr: 0.05            # surrogate objective; paper uses 1e-4 on the real latent/logits
   eta: 0.1            # L_adv clamp margin
-  conf_threshold: 0.5 # theta: a view evades when matched confidence < theta
   tau_start: 2.0
   tau_end: 0.3
   eval_every: 5
@@ -49,12 +48,12 @@ generator:
   sequential_load: true
   fallback_to_analytic: false
 
-# Real OpenPCDet detectors (only used with --use_real_models). Fill in per model:
+# Detectors. `models` is only used with --use_real_models; fill in per model:
 #   name: {cfg_file: .../pointrcnn.yaml, ckpt: .../pointrcnn.pth}
 detectors:
   class_names: ["Car", "Pedestrian", "Cyclist"]
   point_features: 4
-  score_thresh: 0.1
+  score_thresh: 0.1   # boxes below this score are not output (also used for ASR/DSR)
   models: {}
 
 paths:

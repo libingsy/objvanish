@@ -17,7 +17,6 @@ optimization:
   max_iterations: 300   # paper: 300 Adam steps
   lr: 0.0001            # paper: 1e-4
   eta: 0.1
-  conf_threshold: 0.5
   tau_start: 2.0
   tau_end: 0.3
   eval_every: 10

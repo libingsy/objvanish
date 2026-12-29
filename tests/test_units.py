@@ -14,7 +14,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from detectors.loss import adv_loss, adv_loss_from_confidence, box_iou_3d_bev, matched_confidence
+from detectors.loss import adv_loss, adv_loss_from_confidence, box_iou_3d_bev, matched_confidence, max_box_iou
 from detectors.surrogate import DeterministicTextEncoder, SurrogateLidarDetector
 from eval.metrics import Metrics
 from generators.generator import AnalyticGenerator
@@ -132,21 +132,34 @@ class TestSceneInsertion(unittest.TestCase):
 
 class TestMetrics(unittest.TestCase):
     def test_asr_all_views(self):
-        m = Metrics(conf_threshold=0.5)
+        m = Metrics()
         rows = [
-            {"scene": "s", "yaw": 0, "detector": "d1", "conf": 0.02},
-            {"scene": "s", "yaw": 0, "detector": "d2", "conf": 0.03},
+            {"scene": "s", "yaw": 0, "detector": "d1", "conf": 0.02, "iou": 0.0},
+            {"scene": "s", "yaw": 0, "detector": "d2", "conf": 0.03, "iou": 0.05},
         ]
         out = m.view_rows(rows)
         self.assertEqual(out["asr_all_views"], 1.0)
         self.assertEqual(out["asr_mean"], 1.0)
 
     def test_detected_view(self):
-        m = Metrics(conf_threshold=0.5)
-        rows = [{"scene": "s", "yaw": 0, "detector": "d1", "conf": 0.9}]
+        m = Metrics()
+        rows = [{"scene": "s", "yaw": 0, "detector": "d1", "conf": 0.9, "iou": 0.8}]
         out = m.view_rows(rows)
         self.assertEqual(out["asr_all_views"], 0.0)
         self.assertEqual(out["dsr_mean"], 1.0)
+
+    def _rates(self, dets, target):
+        row = {"scene": "s", "yaw": 0, "detector": "d", "conf": 0.0, "iou": max_box_iou(dets, target)}
+        out = Metrics().view_rows([row])
+        return out["asr_mean"], out["dsr_mean"]
+
+    def test_paper_success_criteria(self):
+        target = [8, 0, -0.85, 0.6, 0.6, 1.7]
+        shifted = [8.15, 0.15, -0.85, 0.6, 0.6, 1.7]  # IoU ~0.39
+        self.assertEqual(self._rates([], target), (1.0, 0.0))                # no box
+        self.assertEqual(self._rates([(target, 0.05)], target), (1.0, 0.0))  # below score_thresh
+        self.assertEqual(self._rates([(target, 0.45)], target), (0.0, 1.0))  # low score, still detected
+        self.assertEqual(self._rates([(shifted, 0.95)], target), (0.0, 0.0)) # loose box: neither
 
 
 class TestEndToEnd(unittest.TestCase):
